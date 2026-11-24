@@ -407,24 +407,34 @@ const server = http.createServer((req, res) => {
         : isRentALLCars
         ? resolveCandidate(
             path.join(WORKSPACE_DIR, "RentALL Cars Automation"),
-            path.join(WORKSPACE_DIR, "rentall-cars-mobile-automation"),
-            "/Users/radicalstart/Documents/RentALL Cars Automation"
+            "/Users/radicalstart/Documents/RentALL Cars Automation",
+            "/Users/radicalstart/documents/RentALL Cars Automation",
+            path.join(WORKSPACE_DIR, "rentall-cars-mobile-automation")
           )
         : isRentALLSpace
         ? resolveCandidate(
             path.join(WORKSPACE_DIR, "RentALL Space Automation"),
-            path.join(WORKSPACE_DIR, "rentall-space-mobile-automation"),
-            "/Users/radicalstart/Documents/RentALL Space Automation"
+            "/Users/radicalstart/Documents/RentALL Space Automation",
+            "/Users/radicalstart/documents/RentALL Space Automation",
+            path.join(WORKSPACE_DIR, "rentall-space-mobile-automation")
           )
         : isRentALLMobile
         ? resolveCandidate(
-            path.join(WORKSPACE_DIR, "RentALL Automation/RentALL_V3.9.2/RentALL Mobile Automation"),
+            path.join(WORKSPACE_DIR, "RentALL mobile Automation"),
             path.join(WORKSPACE_DIR, "RentALL Mobile Automation"),
+            "/Users/radicalstart/Documents/RentALL mobile Automation",
+            "/Users/radicalstart/documents/RentALL mobile Automation",
+            "/Users/radicalstart/Documents/RentALL Mobile Automation",
+            "/Users/radicalstart/documents/RentALL Mobile Automation",
             path.join(WORKSPACE_DIR, "rentall-mobile-automation"),
-            path.join(WORKSPACE_DIR, "PackageDemo/RentALL_V3.9.2/RentALL Mobile Automation"),
-            "/Users/radicalstart/Documents/RentALL Automation/RentALL_V3.9.2/RentALL Mobile Automation"
+            path.join(WORKSPACE_DIR, "RentALL Automation/RentALL_V3.9.2/RentALL Mobile Automation")
           )
-        : REPO_ROOT;
+        : resolveCandidate(
+            path.join(WORKSPACE_DIR, "Wooberly Automation"),
+            "/Users/radicalstart/Documents/Wooberly Automation",
+            "/Users/radicalstart/documents/Wooberly Automation",
+            REPO_ROOT
+          );
 
       // Clean up any lingering worker processes before spawning a fresh run
       try {
