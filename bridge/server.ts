@@ -207,6 +207,48 @@ function streamVideo(req: http.IncomingMessage, res: http.ServerResponse, filena
   }
 }
 
+function checkAppiumRunning(port = 4723): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${port}/status`, (res) => {
+      resolve(res.statusCode === 200);
+    });
+    req.on("error", () => resolve(false));
+    req.setTimeout(1500, () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function ensureAppiumRunning(port = 4723): Promise<void> {
+  if (await checkAppiumRunning(port)) return;
+
+  console.log(`[Bridge] Appium not detected on port ${port}. Starting Appium server...`);
+  const home = process.env.HOME || process.env.USERPROFILE || "";
+  const appiumBin = [
+    path.join(home, ".npm-global/bin/appium"),
+    "/usr/local/bin/appium",
+    "/opt/homebrew/bin/appium",
+  ].find((p) => fs.existsSync(p)) || "appium";
+
+  const appiumProc = spawn(appiumBin, ["--port", String(port), "--allow-cors"], {
+    detached: true,
+    stdio: "ignore",
+    shell: process.platform === "win32",
+  });
+  appiumProc.unref();
+
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 800));
+    if (await checkAppiumRunning(port)) {
+      console.log(`[Bridge] Appium server ready on http://127.0.0.1:${port}/`);
+      return;
+    }
+  }
+  console.warn(`[Bridge] Warning: Appium server did not respond on port ${port} within 20s.`);
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   const pathname = url.pathname;
@@ -270,7 +312,7 @@ const server = http.createServer((req, res) => {
       bodyStr += chunk.toString();
     });
 
-    req.on("end", () => {
+    req.on("end", async () => {
       if (activeProcess !== null) {
         sendJson(res, 409, {
           error: `Another test (${currentRun?.productName || "running"}) is currently executing. Please wait or stop it first.`,
@@ -469,6 +511,10 @@ const server = http.createServer((req, res) => {
       console.log(`[Bridge] Platform: ${platform.toUpperCase()} | Run ID: ${runId} | Time: ${startedAt}`);
       console.log(`========================================\n`);
 
+      if (!isWeb) {
+        await ensureAppiumRunning(4723);
+      }
+
       const child = spawn("npm", ["run", npmScript], {
         cwd: targetCwd,
         shell: true,
@@ -566,7 +612,7 @@ const server = http.createServer((req, res) => {
       bodyStr += chunk.toString();
     });
 
-    req.on("end", () => {
+    req.on("end", async () => {
       let payload: { productName?: string; productKey?: string } = {};
       try {
         if (bodyStr.trim()) payload = JSON.parse(bodyStr);
