@@ -408,7 +408,7 @@ const server = http.createServer((req, res) => {
         ? "test:mobile:full"
         : isIOS
         ? (isStoreInstall ? "test:ios:step2" : "test:ios")
-        : (needsAndroidInstall ? "test:step2" : "test:step1");
+        : "test:step1";
 
       const preferredVideo = isRentALLCars
         ? (isCarsIOS ? "rentall_cars_ios_e2e_latest.mp4" : "rentall_cars_android_e2e_latest.mp4")

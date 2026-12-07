@@ -165,41 +165,45 @@ async function main() {
     // Check if Rider is Already Logged In
     // -------------------------------------------------------------------------
     console.log('Checking if Rider is already logged in (polling up to 10s for home render)...');
-    const isRiderLoggedIn = async () => {
-        const homeSelectors = [
-            '~Where to go?',
-            '~Where to?',
-            '~Search your destination',
-            '~Where are you going',
-            '~Now',
-            '~Book now',
-            '//*[contains(@content-desc, "Where to")]',
-            '//*[contains(@content-desc, "Now")]',
-            '//*[contains(@content-desc, "Finding")]',
-            '//*[contains(@content-desc, "Searching")]',
-            '//*[contains(@content-desc, "OTP")]',
-            '//*[contains(@content-desc, "Cancel trip")]',
+    const isRiderLoggedInFromSource = (src: string): boolean => {
+        const homeMarkers = [
+            'Where to',
+            'Search your destination',
+            'Where are you going',
+            'content-desc="Now"',
+            'content-desc="Book now"',
+            'Cancel trip',
         ];
-        for (const sel of homeSelectors) {
-            try {
-                const el = await driver.$(sel);
-                if (await el.isDisplayed()) return true;
-            } catch {}
-        }
+        return homeMarkers.some((m) => src.includes(m));
+    };
+
+    const isRiderLoggedIn = async () => {
+        try {
+            const src = await driver.getPageSource();
+            if (isRiderLoggedInFromSource(src)) return true;
+        } catch {}
         return false;
     };
 
     let riderLoggedIn = false;
-    for (let t = 0; t < 10; t++) {
-        if (await isRiderLoggedIn()) {
-            riderLoggedIn = true;
-            break;
-        }
+    const initialCheckStart = Date.now();
+    while (Date.now() - initialCheckStart < 10000) {
         try {
-            const allowBtn = await driver.$('//*[@text="Allow" or @text="While using the app" or @text="ALLOW"]');
-            if (await allowBtn.isDisplayed()) {
-                console.log('Dismissing permission dialog during initial check');
-                await allowBtn.click();
+            const src = await driver.getPageSource();
+            if (isRiderLoggedInFromSource(src)) {
+                riderLoggedIn = true;
+                break;
+            }
+            if (src.includes('android.widget.EditText') || src.toLowerCase().includes('get started')) {
+                console.log('Detected landing/login screen immediately. Proceeding to login...');
+                break;
+            }
+            if (src.includes('While using the app') || src.includes('text="Allow"') || src.includes('text="ALLOW"')) {
+                const allowBtn = await driver.$('//*[@text="Allow" or @text="While using the app" or @text="ALLOW"]');
+                if (await allowBtn.isDisplayed()) {
+                    console.log('Dismissing permission dialog during initial check');
+                    await allowBtn.click();
+                }
             }
         } catch {}
         await driver.pause(1000);
@@ -210,43 +214,84 @@ async function main() {
     } else {
         // --- PHASE 1: LOGIN FLOW ---
         console.log('Rider not logged in. Executing Login Flow...');
-        const hasEditText = await elementExists('//android.widget.EditText');
-        if (!hasEditText) {
-            console.log('No phone input field. Checking for "Get started" landing button...');
-            let clickedGetStarted = false;
-            try {
-                const getStartedBtn = await driver.$('//*[contains(@content-desc, "Get started") or contains(@text, "Get started")]');
-                if (await getStartedBtn.isDisplayed()) {
-                    await getStartedBtn.click();
-                    clickedGetStarted = true;
-                    console.log('Clicked "Get started" button.');
-                }
-            } catch {}
+        const getStartedSelectors = [
+            '//android.widget.ImageView[@content-desc="Get started"]',
+            '~Get started',
+            '//*[@clickable="true" and (contains(translate(@content-desc, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "get started") or contains(translate(@text, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "get started"))]',
+            '//*[contains(translate(@content-desc, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "get started") or contains(translate(@text, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "get started")]',
+        ];
 
-            if (!clickedGetStarted) {
-                if (await isRiderLoggedIn()) {
-                    console.log('>>> Home screen appeared after wait! Skipping login. <<<');
-                    riderLoggedIn = true;
-                } else {
-                    console.log('Retrying coordinate tap on "Get started" (x: 540, y: 2131)...');
-                    try {
-                        await driver.action('pointer').move({ duration: 0, x: 540, y: 2131 }).down().pause(100).up().perform();
-                    } catch {}
-                }
+        const tapGetStartedIfPresent = async (preferPointerTap: boolean) => {
+            for (const sel of getStartedSelectors) {
+                try {
+                    const btn = await driver.$(sel);
+                    if (await btn.isDisplayed()) {
+                        if (preferPointerTap) {
+                            const loc = await btn.getLocation();
+                            const size = await btn.getSize();
+                            const cx = loc.x + size.width / 2;
+                            const cy = loc.y + size.height / 2;
+                            console.log(`Tapping "Get started" center (${Math.round(cx)}, ${Math.round(cy)}) via selector: ${sel}`);
+                            await pointerTap(cx, cy);
+                        } else {
+                            console.log(`Clicking "Get started" via selector: ${sel}`);
+                            await btn.click();
+                        }
+                        return true;
+                    }
+                } catch {}
             }
-            await driver.pause(3000);
-        }
+            return false;
+        };
 
-        if (!riderLoggedIn) {
+        let editTextReady = await elementExists('//android.widget.EditText');
+        const loginScreenStart = Date.now();
+        let attempt = 0;
+        while (!editTextReady && !riderLoggedIn && Date.now() - loginScreenStart < 25000) {
+            attempt++;
+            if (await isRiderLoggedIn()) {
+                console.log('>>> Home screen appeared! Skipping login. <<<');
+                riderLoggedIn = true;
+                break;
+            }
+
             // Dismiss permission dialog if shown
             try {
-                const allowBtn = await driver.$('//*[@text="Allow" or @text="While using the app" or @text="ALLOW"]');
+                const allowBtn = await driver.$('//*[@text="Allow" or @text="While using the app" or @text="ALLOW" or @text="Only this time"]');
                 if (await allowBtn.isDisplayed()) {
                     console.log('Dismissing permission dialog');
                     await allowBtn.click();
-                    await driver.pause(2000);
+                    await driver.pause(1000);
                 }
-            } catch (e) {}
+            } catch {}
+
+            if (await elementExists('//android.widget.EditText')) {
+                editTextReady = true;
+                break;
+            }
+
+            // On first attempt use .click(); on subsequent attempts use pointerTap on element center
+            const tapped = await tapGetStartedIfPresent(attempt > 1);
+            if (!tapped && attempt >= 2) {
+                let fx = 540;
+                let fy = 2131;
+                try {
+                    const win = await driver.getWindowSize();
+                    fx = win.width * 0.5;
+                    fy = win.height * 0.89;
+                } catch {}
+                console.log(`"Get started" selector not matched; tapping dynamic fallback (${Math.round(fx)}, ${Math.round(fy)})...`);
+                await pointerTap(fx, fy);
+            }
+
+            await driver.pause(1500);
+            editTextReady = await elementExists('//android.widget.EditText');
+        }
+
+        if (!riderLoggedIn) {
+            if (!editTextReady) {
+                await captureScreen('login_stuck_before_edittext');
+            }
 
             // Enter registered phone number
             const mobileField = await driver.$('//android.widget.EditText');
