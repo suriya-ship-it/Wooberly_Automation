@@ -51,18 +51,10 @@ async function main() {
             await new Promise(r => setTimeout(r, 1000));
         }
         if (!found) {
-            console.warn(`[Login Flow] Package "${RIDER_PKG}" still not found. Initiating Play Store install...`);
-            // Launch Play Store to the app page for manual install.
-            DeviceManager.openPlayStoreUrl(RIDER_PKG);
-            // Wait for installation to complete (max 2 minutes).
-            const installStart = Date.now();
-            while (Date.now() - installStart < 120000) {
-                if (DeviceManager.isPackageInstalled(RIDER_PKG)) {
-                    console.log('[Login Flow] Package installed after Play Store launch.');
-                    break;
-                }
-                await new Promise(r => setTimeout(r, 3000));
-            }
+            console.warn(`[Login Flow] Package "${RIDER_PKG}" still not found. Running Play Store install flow...`);
+            const { execSync } = require('child_process');
+            const rootDir = path.resolve(__dirname, '../..');
+            execSync('npm run test:store-install', { cwd: rootDir, stdio: 'inherit', env: process.env });
             if (!DeviceManager.isPackageInstalled(RIDER_PKG)) {
                 throw new Error(`Cannot run login flow: Package "${RIDER_PKG}" is not installed on the Android device.`);
             }

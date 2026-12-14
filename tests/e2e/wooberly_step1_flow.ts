@@ -41,6 +41,14 @@ async function main() {
     });
 
     try {
+        // Ensure both Rider and Driver apps are installed before Stage 1
+        const riderInstalled = DeviceManager.isPackageInstalled('com.radicalstart.wooberly');
+        const driverInstalled = DeviceManager.isPackageInstalled('com.radicalstart.wooberlydriver');
+        if (!riderInstalled || !driverInstalled) {
+            console.log(`[Step #1] Apps status — Rider: ${riderInstalled ? 'Installed' : 'Missing'}, Driver: ${driverInstalled ? 'Installed' : 'Missing'}. Running Play Store installation...`);
+            runCommand('Pre-Stage: Play Store App Installation', 'npm run test:store-install');
+        }
+
         // Ensure Driver app is opened in foreground at start
         console.log('Explicitly launching Wooberly Driver application into foreground before Stage 1...');
         try {

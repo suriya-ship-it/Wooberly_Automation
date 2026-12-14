@@ -62,8 +62,8 @@ export class PlayStorePage {
         const unifiedActionSelector = 
             '//android.widget.Button[@text="Install" or @content-desc="Install" or @text="Update" or @content-desc="Update" or @text="Open" or @content-desc="Open"] | ' +
             '//android.widget.TextView[@text="Install" or @content-desc="Install" or @text="Update" or @content-desc="Update" or @text="Open" or @content-desc="Open"]';
-        const cancelSelector = '//android.widget.Button[@text="Cancel" or @content-desc="Cancel"]';
-        const pendingSelector = '//*[contains(@text, "Pending") or contains(@text, "Installing") or contains(@text, "Downloading")]';
+        const cancelSelector = '//*[@text="Cancel" or @content-desc="Cancel" or @text="Pause" or @content-desc="Pause"]';
+        const pendingSelector = '//*[contains(@text, "% of") or contains(@text, "Pending") or contains(@text, "Installing") or contains(@text, "Downloading")]';
 
         const startTime = Date.now();
         // Give up to 10 seconds for store page metadata to load over network
@@ -138,11 +138,12 @@ export class PlayStorePage {
         const completionSelector = 
             '//android.widget.Button[@text="Open" or @content-desc="Open" or @text="Uninstall" or @content-desc="Uninstall"] | ' +
             '//android.widget.TextView[@text="Open" or @content-desc="Open"]';
-        const cancelSelector = '//android.widget.Button[@text="Cancel" or @content-desc="Cancel"]';
+        const cancelSelector = '//*[@text="Cancel" or @content-desc="Cancel" or @text="Pause" or @content-desc="Pause"]';
+        const progressSelector = '//*[contains(@text, "% of") or contains(@text, "Pending") or contains(@text, "Installing") or contains(@text, "Downloading")]';
 
         while (Date.now() - startTime < timeoutMs) {
             try {
-                // 1. OS-level package verification check
+                // 1. OS-level package verification check (ground truth when package name is known)
                 if (targetPackageName && DeviceManager.isPackageInstalled(targetPackageName)) {
                     const elapsed = Math.round((Date.now() - startTime) / 1000);
                     console.log(`\n[PlayStorePage] ✅ Package "${targetPackageName}" confirmed installed via PackageManager in ~${elapsed}s!`);
@@ -150,17 +151,21 @@ export class PlayStorePage {
                     return true;
                 }
 
-                // 2. Play Store UI check (enabled Open button without active Cancel)
-                const openBtn = await this.driver.$(completionSelector);
-                const cancelBtn = await this.driver.$(cancelSelector);
-                const hasCancel = await cancelBtn.isDisplayed().catch(() => false);
-                const isOpenDisplayed = await openBtn.isDisplayed().catch(() => false);
-                const isOpenEnabled = isOpenDisplayed ? await openBtn.isEnabled().catch(() => false) : false;
+                // 2. Play Store UI check (only used as fallback when targetPackageName is not provided)
+                if (!targetPackageName) {
+                    const openBtn = await this.driver.$(completionSelector);
+                    const cancelBtn = await this.driver.$(cancelSelector);
+                    const progressEl = await this.driver.$(progressSelector);
+                    const hasCancel = await cancelBtn.isDisplayed().catch(() => false);
+                    const hasProgress = await progressEl.isDisplayed().catch(() => false);
+                    const isOpenDisplayed = await openBtn.isDisplayed().catch(() => false);
+                    const isOpenEnabled = isOpenDisplayed ? await openBtn.isEnabled().catch(() => false) : false;
 
-                if (isOpenDisplayed && isOpenEnabled && !hasCancel) {
-                    const elapsed = Math.round((Date.now() - startTime) / 1000);
-                    console.log(`\n[PlayStorePage] ✅ Installation completed in ~${elapsed}s! "Open" button is active.`);
-                    return true;
+                    if (isOpenDisplayed && isOpenEnabled && !hasCancel && !hasProgress) {
+                        const elapsed = Math.round((Date.now() - startTime) / 1000);
+                        console.log(`\n[PlayStorePage] ✅ Installation completed in ~${elapsed}s! "Open" button is active.`);
+                        return true;
+                    }
                 }
 
                 await this.handlePopupsAndDialogs();
